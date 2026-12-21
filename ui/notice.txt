@@ -1,0 +1,6 @@
+Wolha · 월하난무
+Wolha is distributed under the MIT License in license.txt.
+Original characters, palace and UI illustrations generated with OpenAI image generation for this game. Music and effects are synthesized locally.
+The room worker is adapted from Aervoltis, distributed under the MIT license in aervoltis-license.txt.
+bridge.js and worker/host.go use the Leafen platform SDK, Apache License 2.0, see sdk-license.txt.
+Go runtime and standard library license in go-license.txt.

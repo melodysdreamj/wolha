@@ -10,7 +10,7 @@ Defend a moonlit palace from a procession of spirits. Pick one of four heroes, d
 
 **Solo** — Download the source, extract it and open `ui/index.html` in a modern browser. For a single offline file, run `node standalone.cjs` at the repository root with Node.js 24 and open `Wolha.html`.
 
-**Co-op** — A Leafen server administrator can install the signed `wolha-1.1.1.zip` from [the release](https://github.com/melodysdreamj/wolha/releases/tag/v1.1.1) using **Add app → From a file**. Open **Co-op → Create room**. Members can join with a room code. If guest links are enabled, the host can invite up to three guests. Keep the host's game open throughout the battle.
+**Co-op** — A Leafen server administrator can install the signed `wolha-1.1.2.zip` from [the release](https://github.com/melodysdreamj/wolha/releases/tag/v1.1.2) using **Add app → From a file**. Open **Co-op → Create room**. Members can join with a room code. If guest links are enabled, the host can invite up to three guests. Keep the host's game open throughout the battle.
 
 Choose a language with the globe on the title screen or in the lobby. All 58 translations ship with the game. They were prepared with machine assistance and have not all been reviewed by native speakers. The [Korean guide](GUIDE.ko.md) includes the full language list.
 
@@ -31,7 +31,7 @@ In co-op, everyone shares experience and picks upgrades individually. Use ultima
 
 <p align="center">
   <img src="screenshots/mobile-1.jpg" width="29%" alt="Wolha title screen with Yoonseul">
-  <img src="screenshots/mobile-2.jpg" width="29%" alt="Choosing between Fox Orb, Lightning and Crescent Moon">
+  <img src="screenshots/mobile-2.jpg" width="29%" alt="Four heroes on the character selection screen">
   <img src="screenshots/mobile-3.jpg" width="29%" alt="Miho facing the Underworld King">
 </p>
 
@@ -40,7 +40,7 @@ In co-op, everyone shares experience and picks upgrades individually. Use ultima
 The release build uses Leafen CLI 0.10.1 and the Go toolchain pinned in [worker/go.mod](worker/go.mod). Run this command from a clean checkout of the release tag.
 
 ```sh
-leafen app build . -o ../wolha-1.1.1.zip
+leafen app build . -o ../wolha-1.1.2.zip
 ```
 
 The result is unsigned. The release adds the developer signature. Compare the unpacked files except `signature.json` to verify the build.

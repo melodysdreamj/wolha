@@ -85,7 +85,7 @@ function home() {
     "home",
     `<div class="home" aria-label="${tr("title")}">${motes}<div class="logo"></div>
  <nav class="hmenu">${btn("solo", ico("solo") + tr("solo"), "primary")}${btn("coop", ico("coop") + tr("coop"))}${btn("guide", ico("book") + tr("manual"), "plain")}</nav>
- <div class="foot">WOLHA　 /　 1.1.1</div></div>`,
+ <div class="foot">WOLHA　 /　 1.1.2</div></div>`,
   );
 }
 function heroesPanel() {
@@ -94,8 +94,8 @@ function heroesPanel() {
     .map(([name, title, ...rest], i) =>
       btn(
         "hero" + i,
-        `<span class="cap"><small>${title}</small><strong>${name}</strong></span>`,
-        "hero art" + (hero === i ? " on" : ""),
+        `<span class="portrait" aria-hidden="true"></span><span class="cap"><small>${title}</small><strong>${name}</strong></span>`,
+        "hero" + (hero === i ? " on" : ""),
         `style="--x:${(i * 100) / 3}%;--color:${heroes[i][5]}" aria-pressed="${hero === i}"`,
       ),
     )
@@ -110,7 +110,7 @@ function heroesPanel() {
  ${!conn || host ? `<div class="row">${modes.map(([name, desc], i) => btn("diff" + i, `${name} <small>${desc}</small>`, "pick" + (diff === i ? " on" : ""))).join("")}</div>` : ""}
  <div class="actions">${btn("guide", tr("codex"))}${btn(conn ? "lobby" : "launch", conn ? tr("ok") : tr("launch") + " · " + h[0], "primary")}</div>`,
       conn ? "lobby" : "home",
-      "wide",
+      "wide hero-select",
     ),
   );
 }
@@ -143,7 +143,7 @@ function party() {
       "WOLHA　/　2 – 4",
       framed
         ? `<div class="stack">${btn("create", tr("create"), "primary")}<p>${tr("joinHint")}</p><input id="code" maxlength="8" placeholder="${tr("roomCode")} · 8" dir="ltr" autocomplete="off">${btn("join", tr("join"))}</div>`
-        : `<div class="stack"><p>${tr("coopHint")}</p><p>${tr("install")}<br><b class="gold" dir="ltr">wolha-1.1.1.zip</b><br>${tr("inviteHint")}</p>${btn("solo", tr("solo"), "primary")}</div>`,
+        : `<div class="stack"><p>${tr("coopHint")}</p><p>${tr("install")}<br><b class="gold" dir="ltr">wolha-1.1.2.zip</b><br>${tr("inviteHint")}</p>${btn("solo", tr("solo"), "primary")}</div>`,
       "home",
       "small",
     ),
@@ -300,9 +300,14 @@ function hud() {
             : "";
   let el = $("ult"),
     full = p.u >= 100;
-  el.className = full ? "hot" : "";
-  el.style.background = `conic-gradient(#ffe489 ${p.u}%,#081122 0)`;
-  el.lastChild.textContent = full ? tr("ultimate") : Math.floor(p.u) + "%";
+  const label = $("ult-label");
+  const text = full ? tr("ultimate") : Math.floor(p.u) + "%";
+  el.classList.toggle("hot", full);
+  el.style.setProperty("--charge", p.u + "%");
+  if (label.textContent !== text) {
+    label.textContent = text;
+    label.classList.toggle("long", full && text.length > 9);
+  }
   let boss = g.mobs.find((m) => m.k === 7) || g.mobs.find((m) => m.k === 6);
   let key = [
     g.kills,

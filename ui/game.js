@@ -337,8 +337,17 @@ function encode(arr, fields) {
 }
 function decode(arr, fields) {
   return arr.map((row) => {
+    if (!Array.isArray(row) || row.length !== fields.length) throw new Error("Invalid row");
     let o = {};
-    fields.forEach((k, i) => (o[k] = k === "a" ? row[i] / 100 : row[i]));
+    fields.forEach((k, i) => {
+      const v = row[i];
+      if (k === "zone") {
+        if (v !== null && !validZone(v, 39)) throw new Error("Invalid zone");
+      } else if (k === "k" && fields === fxFields) {
+        if (typeof v !== "string") throw new Error("Invalid effect");
+      } else if (!Number.isFinite(v)) throw new Error("Invalid visual value");
+      o[k] = k === "a" ? v / 100 : v;
+    });
     return o;
   });
 }
@@ -353,12 +362,119 @@ function pack() {
     loot: loot.map((q) => [round(q.x), round(q.y), q.v]),
   };
 }
+// The worker authenticates the sender but relays the host's JSON unchanged.
+// Validate before updating any state used by the HUD, menus or canvas.
+const countIn = (v, max = Number.MAX_SAFE_INTEGER) =>
+  Number.isSafeInteger(v) && v >= 0 && v <= max;
+const indexes = (values, length, size) =>
+  Array.isArray(values) &&
+  values.length <= length &&
+  values.every((v) => countIn(v, size - 1));
+function validPlayer(p) {
+  return (
+    countIn(p?.s, 3) &&
+    countIn(p.h, heroes.length - 1) &&
+    countIn(p.max) &&
+    p.max > 0 &&
+    countIn(p.hp, p.max) &&
+    countIn(p.dm) &&
+    countIn(p.reroll, 2) &&
+    Number.isFinite(p.u) &&
+    p.u >= 0 &&
+    p.u <= 100 &&
+    [p.x, p.y, p.inv, p.walk, p.rev, p.face].every(Number.isFinite) &&
+    Array.isArray(p.lv) &&
+    p.lv.length === skills.length &&
+    p.lv.every((n, i) => countIn(n, i < 8 ? 4 : 3)) &&
+    indexes(p.list, 5, 8) &&
+    indexes(p.combo, links.length, links.length) &&
+    indexes(p.choices, 3, skills.length)
+  );
+}
+function validZone(o, duration) {
+  return (
+    Number.isFinite(o?.x) &&
+    Number.isFinite(o.y) &&
+    Number.isFinite(o.r) &&
+    o.r >= 0 &&
+    countIn(o.t, duration)
+  );
+}
+function validNotice(notice) {
+  if (!Array.isArray(notice)) return false;
+  const [kind, n] = notice;
+  switch (kind) {
+    case "teamHeal":
+      return true;
+    case "team":
+      return countIn(n, 4);
+    case "ult":
+    case "revive":
+      return countIn(n, heroes.length - 1);
+    case "bloom":
+      return countIn(n, links.length - 1);
+    case "boss":
+      return countIn(n, enemyNames.length - 1);
+    default:
+      return false;
+  }
+}
 function unpack(f) {
+  if (
+    !countIn(f.lv, 39) ||
+    f.lv === 0 ||
+    !countIn(f.kills) ||
+    !countIn(f.diff, modes.length - 1) ||
+    ![-1, 0, 1].includes(f.end) ||
+    ![f.t, f.limit, f.xp, f.need, f.choose, f.seq, f.note].every((n) => countIn(n)) ||
+    !f.need ||
+    (f.note && !validNotice(f.notice)) ||
+    !Array.isArray(f.team) ||
+    f.team.length > 4 ||
+    !Array.isArray(f.players) ||
+    !f.players.length ||
+    f.players.length > 4 ||
+    !f.players.every(validPlayer) ||
+    !Array.isArray(f.omens) ||
+    !f.omens.every((o) => validZone(o, 49))
+  )
+    throw new Error("Invalid battle state");
   f.mobs = decode(f.mobs, mobFields);
   f.shots = decode(f.shots, shotFields);
   f.fx = decode(f.fx, fxFields);
-  f.loot = f.loot.map(([x, y, v]) => ({ x, y, v }));
+  if (
+    !f.mobs.every((m) => countIn(m.k, enemyNames.length - 1) && m.max > 0 && m.r >= 0) ||
+    !f.shots.every((s) => countIn(s.k, 8) && s.r >= 0) ||
+    !f.fx.every(
+      (e) =>
+        countIn(e.c, skills.length - 1) &&
+        e.d >= e.t &&
+        e.t > 0 &&
+        (e.k === "chain" || e.r >= 0),
+    )
+  )
+    throw new Error("Invalid battle effects");
+  f.loot = f.loot.map((row) => {
+    if (!Array.isArray(row) || row.length !== 3 || !row.every(Number.isFinite))
+      throw new Error("Invalid loot");
+    const [x, y, v] = row;
+    return { x, y, v };
+  });
   return f;
+}
+function readFrame(raw) {
+  try {
+    const f = JSON.parse(raw);
+    if (!countIn(f?.diff, modes.length - 1) || typeof f.run !== "string") return null;
+    if (f.g !== null) {
+      if (f.g.diff !== f.diff) return null;
+      unpack(f.g);
+    }
+    return f;
+  } catch {
+    // A bad snapshot must not replace the last playable frame.
+    return null;
+  }
 }
 let lastNet = 0,
   lastMsg = 0,
@@ -394,21 +510,26 @@ function receive(raw) {
   } catch {
     return;
   }
-  if (!d.slots) return;
+  if (!Array.isArray(d?.slots) || d.slots.length !== 4) return;
+  for (const seat of d.slots) {
+    if (seat === null) continue;
+    if (!Array.isArray(seat.load)) return;
+    if (!countIn(seat.load[0], heroes.length - 1)) seat.load[0] = 0;
+  }
   lastMsg = performance.now();
   slots = d.slots;
   let index = slots.findIndex((p) => p?.id === id);
   if (index === -1) return;
   mine = index;
   if (mode === "loading") lobby();
-  if (!host && d.frame) {
-    let f = JSON.parse(d.frame);
+  const f = !host && d.frame && readFrame(d.frame);
+  if (f) {
     diff = f.diff;
     remote = !!f.g;
-    if (f.g && f.g.team[mine] === id) {
+    if (f.g && f.g.team[mine] === id && f.g.players.some((p) => p.s === mine)) {
       let start = !g || run !== f.run;
       run = f.run;
-      g = unpack(f.g);
+      g = f.g;
       lastFrame = performance.now();
       if (start) enter();
     } else if (g) {

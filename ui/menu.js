@@ -85,7 +85,7 @@ function home() {
     "home",
     `<div class="home" aria-label="${tr("title")}">${motes}<div class="logo"></div>
  <nav class="hmenu">${btn("solo", ico("solo") + tr("solo"), "primary")}${btn("coop", ico("coop") + tr("coop"))}${btn("guide", ico("book") + tr("manual"), "plain")}</nav>
- <div class="foot">WOLHA　 /　 1.1.0</div></div>`,
+ <div class="foot">WOLHA　 /　 1.1.1</div></div>`,
   );
 }
 function heroesPanel() {
@@ -143,7 +143,7 @@ function party() {
       "WOLHA　/　2 – 4",
       framed
         ? `<div class="stack">${btn("create", tr("create"), "primary")}<p>${tr("joinHint")}</p><input id="code" maxlength="8" placeholder="${tr("roomCode")} · 8" dir="ltr" autocomplete="off">${btn("join", tr("join"))}</div>`
-        : `<div class="stack"><p>${tr("coopHint")}</p><p>${tr("install")}<br><b class="gold" dir="ltr">wolha-1.1.0.zip</b><br>${tr("inviteHint")}</p>${btn("solo", tr("solo"), "primary")}</div>`,
+        : `<div class="stack"><p>${tr("coopHint")}</p><p>${tr("install")}<br><b class="gold" dir="ltr">wolha-1.1.1.zip</b><br>${tr("inviteHint")}</p>${btn("solo", tr("solo"), "primary")}</div>`,
       "home",
       "small",
     ),
@@ -313,15 +313,20 @@ function hud() {
   ].join("|");
   if (hudKey === key) return;
   hudKey = key;
-  $("kill").innerHTML = ico("kill") + g.kills;
+  $("kill").innerHTML = ico("kill");
+  $("kill").append(String(g.kills));
   $("boss").innerHTML = boss
     ? `${enemyNames[boss.k]}<div class="bar"><i style="width:${(100 * boss.hp) / boss.max}%"></i></div>`
     : "";
   $("tools").innerHTML = p.list.map((i) => ability(i, p.lv[i])).join("");
-  $("team").innerHTML = g.players
-    .map(
-      (m) =>
-        `<div class="member">${face(m.h)} ${g.players.length > 1 ? m.s + 1 + "P　" : ""}${m.hp} / ${m.max}</div>`,
-    )
-    .join("");
+  $("team").replaceChildren(
+    ...g.players.map((m) => {
+      const member = document.createElement("div");
+      member.className = "member";
+      member.innerHTML = face(m.h);
+      const seat = g.players.length > 1 ? m.s + 1 + "P　" : "";
+      member.append(` ${seat}${m.hp} / ${m.max}`);
+      return member;
+    }),
+  );
 }

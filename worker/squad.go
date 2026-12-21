@@ -88,7 +88,8 @@ func (st *roomState) accept(from roomSender, raw string, now int64) bool {
 	}
 	p.Frame = ""
 	p.seen = now
-	for i, m := range []int{15, 15, 7, 1, 1, 3} {
+	// The first entry indexes Wolha's four heroes, including in the lobby.
+	for i, m := range []int{3, 15, 7, 1, 1, 3} {
 		p.Load[i] = max(0, min(p.Load[i], m))
 	}
 	p.X = max(-1, min(480, p.X))

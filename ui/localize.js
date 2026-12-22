@@ -65,7 +65,29 @@ const rtlLocales = new Set(["ar", "fa", "ur", "he"]);
 const languageStorage = "wolha.uiLanguage.v1";
 let language = "ko",
   langChosen = false;
-const tr = (k) => messages[language][k];
+const tr = (k, n) => {
+  const text = messages[language][k] ?? messages.en[k] ?? "";
+  if (n === undefined) return text;
+  return typeof n === "object" ? text.replace(/\{(\w)\}/g, (_, q) => n[q]) : text.replace("{n}", n);
+};
+// Pairs with a text of their own: the eight oldest also have a name in every language.
+const TOLD = new Map(
+  [[0, 4], [1, 7], [2, 6], [3, 5], [0, 5], [1, 4], [2, 7], [3, 6], [0, 13], [12, 14], [14, 15], [12, 15], [9, 10], [3, 11], [6, 14]].map(([a, b], i) => [pairOf(a, b), i]),
+);
+// Names of combinations are written by hand in Korean and English; elsewhere the parts give the name.
+function nameOf(id) {
+  const r = recipe(id);
+  if (language === "ko" || language === "en") return r[language];
+  if (TOLD.get(id) < 8) return tr("l" + TOLD.get(id) + "_0");
+  return r.parts.map((k) => skills[k][0]).join(" × ");
+}
+// What a combination does, as "trigger: effect" from two translated parts.
+function tellOf(id) {
+  const r = recipe(id);
+  if (r.kind === "wake") return tr("n" + r.charm);
+  if (r.kind === "secret") return tr("w" + r.when, r.n) + ": " + tr("g" + r.act);
+  return TOLD.has(id) ? tr("l" + TOLD.get(id) + "_1") : tr("t" + r.from) + ": " + tr("a" + r.to);
+}
 function resolveLocale(tag) {
   if (!tag) return null;
   let raw = String(tag).replaceAll("_", "-").toLowerCase();
@@ -98,18 +120,15 @@ function setLocale(code, manual = false) {
   for (let [list, prefix, count, offset] of [
     [heroes, "h", 5, 0],
     [skills, "s", 3, 0],
-    [links, "l", 2, 2],
   ]) {
     list.forEach((row, i) => {
-      for (let j = 0; j < count; j++) row[j + offset] = tr(prefix + i + "_" + j);
+      // a skill whose next level says the same has one text for both
+      for (let j = 0; j < count; j++) row[j + offset] = tr(prefix + i + "_" + j) || row[j + offset - 1];
     });
   }
   enemyNames.forEach((_, i) => (enemyNames[i] = tr("e" + i + "_0")));
-  modes.forEach((row, i) => {
-    row[0] = tr("m" + i + "_0");
-    row[1] = time(duration[i] * T) + " · " + tr("m" + i + "_1");
-  });
   hudKey = "";
+  msgKey = "";
   stamp = "";
 }
 function initLanguage() {
@@ -126,22 +145,19 @@ function initLanguage() {
     "en";
   setLocale(code);
 }
+// The line in the middle of a fight, and a smaller one under it.
 function messageFor(packet) {
   const [event, n] = packet;
-  switch (event) {
-    case "team":
-      return n + "P · " + tr("teamAttack");
-    case "ult":
-      return heroes[n][3];
-    case "bloom":
-      return "✦ " + tr("bloom") + " · " + links[n][2];
-    case "boss":
-      return tr("warning") + " · " + enemyNames[n];
-    case "revive":
-      return heroes[n][0] + " · " + tr("revive");
-    default:
-      return tr(event) || "";
+  if (event === "team") return [n + "P · " + tr("teamAttack")];
+  if (event === "ult") return [heroes[n][3]];
+  if (event === "boss") return [tr("warning") + " · " + enemyNames[n]];
+  if (event === "revive") return [heroes[n][0] + " · " + tr("revive")];
+  if (event === "meet") return [tr("meet") + " · " + enemyNames[n], g.stage < NIGHTS - 1 ? tr("y" + g.stage + "_1") : ""].filter(Boolean);
+  if (event === "bloom") {
+    const { kind } = recipe(n);
+    return Object.assign(["✦ " + kindName(kind) + " · " + nameOf(n), tellOf(n)], { kind });
   }
+  return [tr(event)];
 }
 function languageButton() {
   return `<button id="language" aria-haspopup="dialog" aria-label="${tr("language")}" title="${tr("language")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M3 9H21 M3 15H21"/></svg><b dir="auto">${nativeNames[language]}</b></button>`;
@@ -185,6 +201,7 @@ function openLanguages() {
       if (mode === "home") home();
       else if (mode === "lobby") lobby();
       else if (mode === "select") heroesPanel();
+      else if (mode === "nights") nightsPanel();
       else if (mode === "pause") pause();
       $("language")?.focus({ preventScroll: true });
     };

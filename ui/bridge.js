@@ -321,5 +321,5 @@ const leaf = (() => {
     listeners[what].push(listener);
   };
 
-  return { context, joinRoom, guestLink, words };
+  return { context, joinRoom, guestLink, words, run };
 })();

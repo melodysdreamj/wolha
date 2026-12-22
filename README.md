@@ -85,6 +85,10 @@ Run `node --test tests/` with Node.js 24. It makes every one of the 352 combinat
 - Fullscreen is used by the full-screen button. Clipboard write is used when copying a guest invitation link. The game requests no workspace services.
 - [Screenshots](screenshots) show the English interface of 2.0.0. The test player played the fights, with a save that already had most nights and combinations open.
 
+### Release
+
+Put the version and `changes` in `leafen-service-app.json` on `main`, then push its tag, such as `v1.2.3`. GitHub Actions ([release.yml](.github/workflows/release.yml)) checks and builds the tag, waits for a person to approve the signing, signs the package and publishes the release with its SHA-256, the one-page game and the pictures in `screenshots/`. The key is a secret of the `release` environment, which only the approved job can read. Run by hand, the workflow is a trial: it does all but the signing with the real key and the release.
+
 ## License and credits
 
 Wolha is released under the [MIT License](LICENSE). The artwork was generated for this game with OpenAI image generation. Music and sound effects are synthesized locally. See [notices](ui/notice.txt) for the Aervoltis room code, Leafen SDK and Go licenses.

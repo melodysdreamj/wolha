@@ -10,7 +10,7 @@ Cross twelve moonlit nights, alone or with up to three friends. Pick a hero, dod
 
 **Solo** — Download the source, run `node standalone.cjs` at the repository root with Node.js 24 and open `Wolha.html`. It is one offline file with every picture inside. Opening `ui/index.html` directly also works, but browsers do not let a page opened from disk use WebGL pictures, so it falls back to simpler graphics.
 
-**Co-op** — A Leafen server administrator can install the signed `wolha-2.0.0.zip` from [the release](https://github.com/melodysdreamj/wolha/releases/tag/v2.0.0) using **Add app → From a file**. Open **Co-op → Create room**. Members can join with a room code. If guest links are enabled, the host can invite up to three guests. Keep the host's game open throughout the battle. The app needs Leafen 0.10.1 or later. On 0.10.2, people who join by a guest link see the game in a very small frame; that comes from Leafen's guest page. Members are not affected.
+**Co-op** — A Leafen server administrator can install the signed `wolha-2.1.0.zip` from [the release](https://github.com/melodysdreamj/wolha/releases/tag/v2.1.0) using **Add app → From a file**. Open **Co-op → Create room**. Members can join with a room code. If guest links are enabled, the host can invite up to three guests. Keep the host's game open throughout the battle. The app needs Leafen 0.10.1 or later. On 0.10.2, people who join by a guest link see the game in a very small frame; that comes from Leafen's guest page. Members are not affected.
 
 Choose a language with the globe on the title screen or in the lobby. All 58 translations ship with the game. They were prepared with machine assistance and have not all been reviewed by native speakers. The [Korean guide](GUIDE.ko.md) includes the full language list.
 
@@ -68,7 +68,7 @@ If a row can no longer be read, the game starts a new one and the server keeps t
 The release build uses Leafen CLI 0.10.2 and the Go toolchain pinned in [worker/go.mod](worker/go.mod). Run this command from a clean checkout of the release tag.
 
 ```sh
-leafen app build . -o ../wolha-2.0.0.zip
+leafen app build . -o ../wolha-2.1.0.zip
 ```
 
 The result is unsigned. The release adds the developer signature. Compare the unpacked files except `signature.json` to verify the build.

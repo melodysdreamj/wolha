@@ -25,7 +25,7 @@ let mode = "home",
   selection = "",
   outcome = null, // what the last fight brought, see settle() in progress.js
   tale = null; // and what happened in it, see tally() in nights.js
-const VERSION = "2.0.0"; // as in leafen-service-app.json
+const VERSION = "2.1.0"; // as in leafen-service-app.json
 const framed = parent !== window;
 const paths = {
   audio: "M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8M19 5q7 7 0 14",

@@ -153,32 +153,26 @@ const SHARD = 16,
   BULLET = 30,
   ARROW = 31;
 
-// What a player brings: the hero, a first weapon, what is open to them, the moon tree, the wished recipe,
-// and a last number for the look and whether awakenings, secrets and gentler nights are on.
-const AWAKE = 8,
-  DEEP = 16,
-  CALM = 32;
+// What a player chooses before a fight: the hero, a first weapon plus one (0 is the hero's own), the wished
+// recipe plus one, and a last number for the look and whether the gentler night is on.
+const CALM = 8;
 function kit(load = []) {
-  const [h = 0, start = 0, weapons = 0xffff, charms = 0xfff, tree = 0, pin = 0, extra = AWAKE + DEEP] = load,
-    can = [];
-  h >= 0 && can.push(h);
-  for (let i = 0; i < WEAPONS; i++) if (weapons & (1 << i) && !can.includes(i)) can.push(i);
-  for (let i = 0; i < CHARMS; i++) if (charms & (1 << i)) can.push(CHARM + i);
+  const [h = 0, start = 0, pin = 0, extra = 0] = load;
   return {
     hero: h,
-    start: start && can.includes(start - 1) ? start - 1 : h,
-    can,
-    branch: Array.from({ length: 10 }, (_, i) => Math.floor(tree / 8 ** i) % 8),
+    start: start > 0 && start <= WEAPONS ? start - 1 : h,
     pin: pin - 1,
-    look: extra % 8,
-    awake: !!(extra & AWAKE),
-    deep: !!(extra & DEEP),
+    look: extra % CALM,
     calm: !!(extra & CALM),
   };
 }
+// What everybody has from the first fight on: cards to a draw, a little health and strength, a longer reach for gems.
+const DEAL = 4,
+  HEALTH = 20,
+  VIGOR = 1.1,
+  REACH = 182;
 function player(s, h, x, y, have = kit([h])) {
-  const b = have.branch,
-    hp = (h === 2 ? 140 : 100) + 4 * b[8];
+  const hp = (h === 2 ? 140 : 100) + HEALTH;
   let p = {
     s,
     h,
@@ -206,19 +200,13 @@ function player(s, h, x, y, have = kit([h])) {
     guard: 0,
     stuck: 0, // in a web
     drift: [0, 0], // on ice
-    can: have.can,
     look: have.look,
     pin: have.pin,
-    awake: have.awake,
-    deep: have.deep,
     calm: have.calm,
-    reroll: 1 + b[0],
-    ban: b[1],
-    hold: b[2],
-    cards: 3 + (b[3] ? 1 : 0),
-    again: b[6] ? 1 : 0,
-    might: 1 + 0.02 * b[7],
-    reach: 1 + 0.12 * b[9],
+    reroll: 4,
+    ban: 2,
+    hold: 2,
+    again: 1, // gets back up once
     kept: -1,
     out: [],
     choices: [],
@@ -232,10 +220,8 @@ function player(s, h, x, y, have = kit([h])) {
     busy: 0,
   };
   p.lv[have.start] = 1;
-  if (b[5]) {
-    const c = pick(have.can.filter((i) => i >= CHARM));
-    if (c !== undefined) take(p, c);
-  }
+  take(p, CHARM + int(CHARMS)); // and one charm
+  p.hp = p.max;
   attune(p);
   return p;
 }
@@ -428,7 +414,7 @@ function hit(g, p, e, base, k, ice = 0, knock = 0, own = -1, dir = null) {
       base *
         (1 + 0.2 * p.lv[CHARM]) *
         (p.h === 1 ? 1.2 : 1) *
-        p.might *
+        VIGOR *
         (e.ice || e.stun ? 1 + 0.25 * p.lv[CHARM + 6] : 1) *
         (crit ? 2 : 1),
     ),
@@ -823,18 +809,16 @@ function missing(p, id, extra = -1) {
   for (const k of r.parts) {
     const goal = levelFor(r, k);
     if (!lv(k)) {
-      if (!p.can.includes(k) || p.out.includes(k)) return Infinity;
+      if (p.out.includes(k)) return Infinity;
       if (k < CHARM ? --room < 0 : --spare < 0) return Infinity;
     }
     n += Math.max(0, goal - lv(k));
   }
   if (r.kind === "wake") {
     if (p.wake[r.weapon]) return p.wake[r.weapon] === r.charm + 1 ? 0 : Infinity;
-    if (!p.awake) return Infinity;
     if (extra === WAKE + r.weapon * CHARMS + r.charm) return 0;
     n++;
   }
-  if (r.kind === "secret" && !p.deep) return Infinity;
   return n;
 }
 // The recipes a card touches: those it finishes now and those it leaves one step away.
@@ -861,7 +845,7 @@ function drawChoices(g, p, old = [], keep = []) {
     list = [...keep],
     weapons = [],
     wakes = [];
-  for (const i of p.can) {
+  for (let i = 0; i < POTION; i++) {
     if (p.out.includes(i)) continue;
     const weapon = i < CHARM;
     if (p.lv[i] >= (weapon ? FULL : FULL_CHARM)) continue;
@@ -869,17 +853,16 @@ function drawChoices(g, p, old = [], keep = []) {
     if (weapon) weapons.push(i);
     pool.push(i);
   }
-  if (p.awake)
-    for (const w of p.list)
-      if (p.lv[w] >= FULL && !p.wake[w]) for (const c of p.gems) wakes.push(WAKE + w * CHARMS + c - CHARM);
+  for (const w of p.list)
+    if (p.lv[w] >= FULL && !p.wake[w]) for (const c of p.gems) wakes.push(WAKE + w * CHARMS + c - CHARM);
   const some = (arr) => {
     let valid = arr.filter((i) => !list.includes(i)),
       fresh = valid.filter((i) => !old.includes(i));
-    if (valid.length && list.length < p.cards) list.push(pick(fresh.length ? fresh : valid));
+    if (valid.length && list.length < DEAL) list.push(pick(fresh.length ? fresh : valid));
   };
   // an awakening within reach is always offered, two when several charms could do it
   if (wakes.length) some(wakes);
-  if (wakes.length > 1 && p.cards > 3) some(wakes);
+  if (wakes.length > 1) some(wakes);
   // cards lean towards the wished recipe
   if (p.pin >= 0 && !p.combo.includes(p.pin) && Math.random() < 0.55) {
     const w = recipe(p.pin),
@@ -889,9 +872,14 @@ function drawChoices(g, p, old = [], keep = []) {
   const partner = weapons.filter((i) => p.lv[i] < 2 && p.list.some((w) => w !== i));
   if (partner.length && Math.random() < 0.6) some(partner.filter((i) => p.lv[i] || p.list.length < 3));
   else some(weapons);
-  if (g.lv % 2 === 1) some(weapons.filter((i) => p.lv[i]));
+  // among so many cards a weapon already carried would hardly come back: every other time one is there, and
+  // with three or more in hand always the one that has grown most, so that it gets to its awakening
+  const held = weapons.filter((i) => p.lv[i]),
+    top = Math.max(...held.map((i) => p.lv[i]));
+  if (p.list.length > 2) some(held.filter((i) => p.lv[i] === top));
+  else if (g.lv % 2 === 1) some(held);
   if (p.hp < p.max * 0.42 && Math.random() < 0.65) some([POTION]);
-  while (list.length < p.cards && pool.some((i) => !list.includes(i))) some(pool);
+  while (list.length < DEAL && pool.some((i) => !list.includes(i))) some(pool);
   if (list.length < 3) some([BLESSING]);
   if (list.length < 3) some([POTION]);
   if (p.kept >= 0 && (p.lv[p.kept] >= (p.kept < CHARM ? FULL : FULL_CHARM) || (!p.lv[p.kept] && (p.kept < CHARM ? p.list : p.gems).length >= SLOTS))) p.kept = -1;
@@ -959,7 +947,7 @@ function complete(p) {
     for (const b of p.list.slice(i + 1)) if (p.lv[a] >= 2 && p.lv[b] >= 2) out.push(pairAt[a][b]);
     if (p.wake[a]) out.push(wakeId(a, p.wake[a] - 1));
   });
-  if (p.deep) secrets.forEach((s, i) => s.of.every((k) => p.lv[k] >= 3) && out.push(secretId(i)));
+  secrets.forEach((s, i) => s.of.every((k) => p.lv[k] >= 3) && out.push(secretId(i)));
   return out;
 }
 function attune(p) {
@@ -994,7 +982,7 @@ function collect(g) {
       else g.xp += o.v;
       return false;
     }
-    if (o.pull || g.pulse || d < 134 * p.reach + p.lv[CHARM + 4] * 65) {
+    if (o.pull || g.pulse || d < REACH + p.lv[CHARM + 4] * 65) {
       o.pull = true;
       o.x += (p.x - o.x) * 0.18;
       o.y += (p.y - o.y) * 0.18;

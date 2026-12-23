@@ -91,11 +91,7 @@ function reset() {
   keys.clear();
 }
 // What this player brings into the fight.
-function bring() {
-  const load = loadOf({ ...Keeper.doc, h: hero }, calm && !conn);
-  if (trial) load[1] = trial;
-  return load;
-}
+const bring = () => loadOf({ ...Keeper.doc, h: hero }, calm && !conn);
 function control() {
   let axis = (a, b) => +(keys.has(a) || keys.has(b));
   let dx = drag ? drag.dx : axis("KeyD", "ArrowRight") - axis("KeyA", "ArrowLeft"),
@@ -141,7 +137,6 @@ addEventListener("keydown", (e) => {
   if (e.code === "Escape" && !e.repeat) {
     if (mode === "play") pause();
     else if (mode === "pause") play();
-    else if (mode === "gift") action("onward");
     else if (mode !== "choice" && mode !== "home" && mode !== "gather") screenEl.querySelector(".head button")?.click();
     return;
   }
@@ -176,13 +171,12 @@ function goBack() {
   if (g && (mode === "guide" || mode === "codex")) {
     mode = "play";
     pause();
-  } else if (mode === "select") conn && !host ? lobby() : conn ? lobby() : nightsPanel();
+  } else if (mode === "select") conn ? lobby() : nightsPanel();
   else if (conn) lobby();
   else home();
 }
 const picks = {
   hero(i) {
-    if (!opened(Keeper.doc).heroes.includes(i)) return toast(tr("byNight", rewards.find((w) => w.what === "hero" && w.n === i).at));
     hero = i;
     prepared = false;
     Keeper.save({ ...Keeper.doc, h: i });
@@ -190,8 +184,7 @@ const picks = {
     send();
   },
   first(i) {
-    trial = 0;
-    Keeper.save({ ...Keeper.doc, a: i + 1 });
+    Keeper.save({ ...Keeper.doc, a: i === hero ? 0 : i + 1 });
     heroesPanel();
   },
   look(i) {
@@ -199,19 +192,13 @@ const picks = {
     heroesPanel();
   },
   stage(i) {
-    const o = opened(Keeper.doc),
-      open = i < NIGHTS ? i <= o.night : i === ENDLESS ? o.endless : o.free.includes(i);
-    if (!open && i < FREE) return toast(tr("byNight", i));
-    if (!open) {
-      if (stage < FREE && o.free.length) stage = o.free[0];
-      else return toast(tr("byNight", rewards.find((w) => (w.what === "free" || w.what === "endless") && w.n === i).at));
-    } else stage = i;
-    calm = false;
+    stage = i;
     nightsPanel();
     send();
   },
   eclipse(i) {
     eclipse = i;
+    calm = false;
     nightsPanel();
   },
   choose: (i) => requestChoice(i),
@@ -222,30 +209,20 @@ const picks = {
     Keeper.save({ ...Keeper.doc, p: Keeper.doc.p === i ? -1 : i });
     codex();
   },
-  buy(i) {
-    const next = buy(Keeper.doc, i);
-    if (!next) return;
-    Keeper.save(next);
-    chord(440);
-    treePanel();
-  },
-  try: (i) => tryGift(i),
 };
 const deeds = {
   home,
   coop: party,
   guide,
   codex,
-  tree: treePanel,
   back: goBack,
   nights: () => {
     if (g) {
       // on from a won night to the one after it
-      const o = opened(Keeper.doc);
-      stage = g.stage < NIGHTS ? Math.min(g.stage + 1, o.night) : g.stage;
+      wrapUp();
+      if (g.stage < NIGHTS) stage = nextNight(Keeper.doc);
       eclipse = 0;
       calm = false;
-      wrapUp();
       g = null;
     }
     nightsPanel();
@@ -273,23 +250,16 @@ const deeds = {
   invite: () => invite(),
   launch: () => launch(),
   play,
-  unveil() {
-    const next = g && g.end === 1 && !conn ? deeds.nights : results;
-    if (!unveil(next)) next();
-  },
-  onward() {
-    if (!unveil(onward)) onward();
-  },
   care() {
     calm = !calm;
+    if (calm) eclipse = 0;
     if (mode === "result") results();
     else nightsPanel();
   },
   regroup() {
     if (!host) return;
     wrapUp();
-    const o = opened(Keeper.doc);
-    if (g?.end === 1 && g.stage < NIGHTS) stage = Math.min(g.stage + 1, o.night);
+    if (g?.end === 1 && g.stage < NIGHTS) stage = nextNight(Keeper.doc);
     g = null;
     run = "";
     lobby();
@@ -344,11 +314,10 @@ async function launch() {
   clearTimeout(waiting);
   gathering = 0;
   if (e !== epoch && conn) return;
-  if (!["gather", "home", "nights", "result", "lobby", "gift"].includes(mode)) return;
+  if (!["gather", "home", "nights", "result", "lobby"].includes(mode)) return;
   if (conn && slots.filter(Boolean).length < 2) return lobby();
   mine = 0;
-  g = world(conn ? [control(), ...slots.slice(1)] : [control()], stage, conn || stage >= NIGHTS ? (stage < NIGHTS ? eclipse : 0) : eclipse);
-  trial = 0;
+  g = world(conn ? [control(), ...slots.slice(1)] : [control()], stage, stage < NIGHTS ? eclipse : 0);
   run = uid();
   enter();
   send();
@@ -467,9 +436,6 @@ function receive(raw) {
     if (own && f.g.team[mine] === id) {
       learn(f.g, run === f.run ? lastMsg - lastFrame : 0);
       lastFrame = lastMsg;
-      // what this player may draw is known here, not on the wire
-      const mineToo = kit(bring());
-      Object.assign(own, { can: mineToo.can, awake: mineToo.awake, deep: mineToo.deep });
       let start = !g || run !== f.run;
       if (start && g) wrapUp();
       run = f.run;
@@ -689,7 +655,7 @@ Keeper.onChange = () => {
 if (!framed) Keeper.start("browser");
 home();
 // The title comes first, then the figures of the next night, so that starting it takes no wait.
-Moonlight.ready.then(() => setTimeout(() => !g && mode === "home" && scenery(opened(Keeper.doc).night, [hero]), 700));
+Moonlight.ready.then(() => setTimeout(() => !g && mode === "home" && scenery(nextNight(Keeper.doc), [hero]), 700));
 if (framed)
   leaf.context.then((c) => {
     if (!langChosen && mode === "home" && c.language) {

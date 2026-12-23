@@ -59,6 +59,14 @@ test("a full late build stays within its limits", () => {
   assert.ok(m.shots <= 420, "shots " + m.shots);
 });
 
+test("every stun, frost and poison ends", () => {
+  for (let w = 0; w < E.WEAPONS; w++)
+    for (let c = 0; c < E.CHARMS; c++)
+      measure(E, { lv: { [w]: FULL, [E.CHARM + c]: 3 }, wake: { [w]: c }, seconds: 5, watch(g) {
+        for (const e of g.mobs) for (const k of ["stun", "ice", "tox"]) assert.ok(Number.isInteger(e[k]) && e[k] >= 0, `${k} ${e[k]} with weapon ${w}, charm ${c}`);
+      } });
+});
+
 test("new danger marks always leave a gap that can be reached in time", () => {
   let moments = 0,
     late = 0;
@@ -90,9 +98,10 @@ test("new danger marks always leave a gap that can be reached in time", () => {
   assert.ok(late < moments * 0.02, `already caught when new marks fell: ${late} of ${moments}`);
 });
 
-test("a whole career runs without an error and opens new things all along", () => {
-  const r = career(E, "skilled", 3, { hours: 1.2 });
-  assert.ok(r.events.length >= 6, "gifts " + r.events.length);
-  assert.ok(r.firstGift < 300, "first gift after " + r.firstGift);
-  assert.ok(E.cleanDoc(r.doc));
+test("a whole career runs without an error, with new combinations all along", () => {
+  const found = [],
+    r = career(E, "skilled", 3, { hours: 1.2, log: (n, stage, eclipse, t, got) => found.push(got.fresh.length) });
+  assert.ok(E.beaten(r.doc) >= 6, "nights " + E.beaten(r.doc));
+  assert.ok(found.filter(Boolean).length > found.length * 0.8, "new combinations " + found);
+  assert.equal(JSON.stringify(E.cleanDoc(r.doc)), JSON.stringify(r.doc));
 });

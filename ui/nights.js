@@ -419,7 +419,7 @@ function duel(g, e, p, a, d, v) {
 }
 
 // ------------------------------------------------------------------ after the fight
-// What a player did in one night, for stars, stones and records.
+// What a player did in one night, for stars and records.
 function tally(g, p) {
   const kinds = [0, 0, 0];
   for (const id of p.combo) kinds[id < FIRST_WAKE ? 0 : id < FIRST_SECRET ? 1 : 2]++;

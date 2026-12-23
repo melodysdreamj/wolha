@@ -5,8 +5,7 @@ let mode = "home",
   hero = 0,
   stage = 0,
   eclipse = 0,
-  calm = false, // the gentler night offered after two losses
-  trial = 0, // a new weapon to start the next night with, plus one
+  calm = false, // the gentler night
   g = null,
   mine = 0,
   host = false,
@@ -38,9 +37,8 @@ const paths = {
   coop: "M2 19v-2q0-5 6-5t6 5v2M8 3a3.5 3.5 0 1 0 .1 0M16 4q6 3 0 6m1 3q5 0 5 6",
   book: "M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
   help: "M9 9q0-4 3.500-4T16 8.500q0 2-2 3t-2 3M12 19v.1",
-  tree: "M12 21V11M12 14l-4-3M12 12l4-3M12 3a7 6 0 1 0 .1 0M6 21h12",
+  hero: "M5 20v-2q0-6 7-6t7 6v2M12 3a3.500 3.500 0 1 0 .1 0",
   kill: "M5 16Q2 15 2 11a10 9 0 0 1 20 0q0 4-3 5l-1 5H6zM7 11h2v2H7zM15 11h2v2h-2zM10 21v-3m4 3v-3",
-  lock: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",
   ban: "M12 3a9 9 0 1 0 .1 0M6 6l12 12",
   keep: "M7 3h10v18l-5-4-5 4z",
   wish: "M20 14A8.500 8.500 0 1 1 10 4a7 7 0 0 0 10 10z",
@@ -54,8 +52,6 @@ const face = (i, cls = "") => `<span class="face ${cls}" style="--x:${(i * 100) 
 const cell = (second, i) => `--sx:${((i % 4) * 100) / 3}%;--sy:${(Math.floor(i / 4) * 100) / 3}%;${second ? "--icons:var(--icons2)" : ""}`,
   iconAt = (i) => (i < 8 ? cell(0, i) : i < CHARM ? cell(1, i - 8) : i < CHARM + 6 ? cell(0, i - 8) : i < POTION ? cell(1, i - 14) : cell(0, i - 14));
 const ability = (i, lv = 0, cls = "") => `<i class="ability ${cls}" title="${skills[i][0]}" style="${iconAt(i)}">${lv ? `<small>${lv}</small>` : ""}</i>`,
-  STONE = `<i class="ability gem" style="${cell(1, 14)}"></i>`,
-  SCROLL = `<i class="ability" style="${cell(1, 15)}"></i>`,
   UNKNOWN = '<i class="ability veiled"><u>?</u></i>';
 const stars = (v) => `<span class="stars" aria-label="${bits((v & 7).toString(16))} / 3">${[1, 2, 4].map((bit) => `<i class="${v & bit ? "lit" : ""}">★</i>`).join("")}</span>`;
 // A name whose longest word is wider than its room takes smaller letters. Scripts that break anywhere need none.
@@ -120,59 +116,59 @@ function home() {
   g = null;
   calm = false;
   const doc = Keeper.doc,
-    o = opened(doc),
     first = !doc.c;
-  hero = o.heroes.includes(doc.h) ? doc.h : 0;
-  stage = o.night;
+  hero = doc.h;
+  stage = nextNight(doc);
   eclipse = 0;
-  if (unveil(home)) return;
   const motes = Array.from({ length: 20 }, (_, i) => `<i class="flake" style="left:${(i * 23) % 100}%;animation-duration:${5 + (i % 9)}s;animation-delay:-${i * 1.7}s"></i>`).join("");
   const all = beaten(doc) === NIGHTS;
   view(
     "home",
     `<div class="home" aria-label="${tr("title")}">${motes}<div class="logo"></div>
- <nav class="hmenu">${btn(first ? "launch" : "nights", `${ico("solo")}<span><b>${tr("launch")}</b><small>${all ? tr("nightsT") : tr("night", o.night + 1) + " · " + nightName(o.night)}</small></span>`, "primary")}
+ <nav class="hmenu">${btn(first ? "launch" : "nights", `${ico("solo")}<span><b>${tr("launch")}</b><small>${all ? tr("nightsT") : stageLine(stage)}</small></span>`, "primary")}
  ${btn("coop", ico("coop") + tr("coop"))}
- <div class="hrow">${first ? "" : btn("codex", ico("book") + `<span>${snug(tr("codex"))}<small>${foundOf(doc)} / ${RECIPES}</small></span>`, "small") + btn("tree", ico("tree") + `<span>${snug(tr("treeT"))}<small>${snug(tr("stones"))} ${stones(doc)}</small></span>`, "small" + (tree.some((_, i) => buy(doc, i)) ? " call" : ""))}${btn("guide", ico("help") + `<span>${snug(tr("manual"))}</span>`, "small")}</div>
- ${first ? "" : nextGift(doc)}</nav>
+ <div class="hrow">${
+   first
+     ? btn("nights", ico("wish") + `<span>${snug(tr("nightsT"))}<small>★ ${starsOf(doc)} / ${NIGHTS * 3}</small></span>`, "small") // the big button starts the first night at once
+     : btn("change", ico("hero") + `<span>${snug(tr("hero"))}<small>${snug(heroes[hero][0])}</small></span>`, "small")
+ }${btn("codex", ico("book") + `<span>${snug(tr("codex"))}<small>${foundOf(doc)} / ${RECIPES}</small></span>`, "small")}${btn("guide", ico("help") + `<span>${snug(tr("manual"))}</span>`, "small")}</div></nav>
  <div class="foot">WOLHA　 /　 ${VERSION}</div></div>`,
   );
   if (Keeper.place === "visit" && !first) toast(tr("visit"), 4200);
 }
 
 // ------------------------------------------------------------------ heroes
+const firstWeapon = (doc) => (doc.a ? doc.a - 1 : hero);
 function heroesPanel() {
   const h = heroes[hero],
     doc = Keeper.doc,
-    o = opened(doc);
+    own = firstWeapon(doc);
   const cards = heroes
-    .map(([name, title], i) => {
-      const at = rewards.find((w) => w.what === "hero" && w.n === i)?.at,
-        shut = !o.heroes.includes(i);
-      return btn(
+    .map(([name, title], i) =>
+      btn(
         "hero" + i,
-        `<span class="portrait" aria-hidden="true"></span><span class="cap"><small>${shut ? tr("night", at) : title}</small><strong>${shut ? "?" : name}</strong></span>`,
-        "hero" + (hero === i ? " on" : "") + (shut ? " shut" : ""),
-        `style="--x:${(i * 100) / 3}%;--color:${heroes[i][5]}" aria-pressed="${hero === i}" ${shut ? `title="${tr("byNight", at)}"` : ""}`,
-      );
-    })
+        `<span class="portrait" aria-hidden="true"></span><span class="cap"><small>${title}</small><strong>${name}</strong></span>`,
+        "hero" + (hero === i ? " on" : ""),
+        `style="--x:${(i * 100) / 3}%;--color:${heroes[i][5]}" aria-pressed="${hero === i}"`,
+      ),
+    )
     .join("");
-  const arms = doc.t[4]
-    ? `<div class="strip"><small>${tr("firstWeapon")}</small>${o.weapons
-        .slice()
-        .sort((a, b) => a - b)
-        .map((w) => btn("first" + w, ability(w), "chip" + ((doc.a ? doc.a - 1 : hero) === w ? " on" : ""), `aria-label="${skills[w][0]}"`))
-        .join("")}</div>`
-    : "";
-  const looks = o.looks.length > 1 ? `<div class="strip"><small>${tr("colour")}</small>${o.looks.map((k) => btn("look" + k, "", "dot" + (doc.k === k ? " on" : ""), `style="--color:${LOOKS[k] || h[5]}" aria-label="${tr("colour")} ${k + 1}"`)).join("")}</div>` : "";
+  // the hero's own weapon stands first
+  const arms = skills
+    .slice(0, WEAPONS)
+    .map((_, w) => w)
+    .sort((a, b) => (b === hero) - (a === hero))
+    .map((w) => btn("first" + w, ability(w), "chip" + (own === w ? " on" : ""), `aria-label="${skills[w][0]}" aria-pressed="${own === w}"`))
+    .join("");
+  const looks = LOOKS.map((c, k) => btn("look" + k, "", "dot" + (doc.k === k ? " on" : ""), `style="--color:${c || h[5]}" aria-label="${tr("colour")} ${k + 1}" aria-pressed="${doc.k === k}"`)).join("");
   view(
     "select",
     panel(
       tr("select"),
       "WOLHA",
       `<div class="heroes">${cards}</div>
- <div class="info">${ability(hero)}<div><p><b>${skills[hero][0]}</b>　${skills[hero][1]} <span class="teal">${h[2]}</span></p><p><b>${tr("ultimate")} · ${h[3]}</b>　${h[4]}</p></div></div>
- ${arms}${looks}
+ <div class="info">${ability(own)}<div><p><b>${skills[own][0]}</b>　${skills[own][1]} <span class="teal">${h[2]}</span></p><p><b>${tr("ultimate")} · ${h[3]}</b>　${h[4]}</p></div></div>
+ <div class="strip"><small>${tr("firstWeapon")}</small><div class="chips">${arms}</div></div><div class="strip"><small>${tr("colour")}</small><div>${looks}</div></div>
  <div class="actions">${btn("back", tr("ok"), "primary")}</div>`,
       "back",
       "wide hero-select",
@@ -183,8 +179,7 @@ function heroesPanel() {
 // ------------------------------------------------------------------ help
 let backTo = home;
 function guide() {
-  const doc = Keeper.doc,
-    how = (a, title, how) => `<div class="pair">${a}<div><b class="teal">${title}</b><p>${how}</p></div></div>`;
+  const how = (a, title, how) => `<div class="pair">${a}<div><b class="teal">${title}</b><p>${how}</p></div></div>`;
   view(
     "guide",
     panel(
@@ -195,7 +190,6 @@ function guide() {
  <div><h3>${tr("codex")}</h3><p>${tr("equipHint")}</p></div>
  <div class="pairs">${how(ability(0) + ability(4), tr("bloom"), tr("howBloom"))}${how(ability(1) + ability(CHARM), tr("awakening"), tr("howAwake"))}${how(ability(2) + ability(6) + ability(14), tr("secret"), tr("howSecret"))}</div>
  <div><h3>${tr("teamGuide")}</h3><p>${tr("chargeHint")} ${tr("ultHint")} ${tr("comboHint")} ${tr("revHint")}</p></div>
- ${doc.c ? `<div><h3>${tr("treeT")}</h3><p>${tr("treeD")}</p></div>` : ""}
  <div><p>${tr("keys")} ${tr("noPause")}</p></div></div><div class="actions">${btn("back", tr("back"), "primary")}</div>`,
       "back",
       "wide",
@@ -224,7 +218,6 @@ function lobby() {
   wrapUp();
   g = null;
   stamp = "";
-  if (unveil(lobby)) return;
   view(
     "lobby",
     panel(
@@ -317,7 +310,7 @@ function levelUp() {
         name = waking ? (known ? nameOf(id) : "???") : s[0],
         desc = waking ? `<span class="from">${skills[of.weapon][0]} × ${skills[CHARM + of.charm][0]}</span>${tr("n" + of.charm)}` : s[lv ? 2 : 1];
       const wanted = wish && !waking && wish.parts.includes(k) ? `<i class="wanted">${ico("wish")}</i>` : "";
-      const body = `<span class="art">${ability(icon)}${waking ? ability(CHARM + of.charm, 0, "sub") : ""}</span><span class="what"><small>${j + 1}　/　${kind}</small><b>${name}</b><p>${desc}</p></span>${list.length ? `<ul class="lines">${list.slice(0, 2).map((q) => promise(q, p, k)).join("")}${list.length > 2 ? `<li class="more">+${list.length - 2}</li>` : ""}</ul>` : ""}${wanted}`;
+      const body = `<span class="art">${ability(icon)}${waking ? ability(CHARM + of.charm, 0, "sub") : ""}</span><span class="what"><small><span class="key">${j + 1}　/　</span>${kind}</small><b>${name}</b><p>${desc}</p></span>${list.length ? `<ul class="lines">${list.slice(0, 2).map((q) => promise(q, p, k)).join("")}${list.length > 2 ? `<li class="more">+${list.length - 2}</li>` : ""}</ul>` : ""}${wanted}`;
       const extra =
         (p.ban && !waking && k < POTION && !lv ? btn("ban" + j, `${ico("ban")}<span class="word">${tr("ban")}</span> ${p.ban}`, "mini", `aria-label="${tr("ban")} ${p.ban}"`) : "") +
         (p.kept === k ? `<span class="mini held">${ico("keep")}</span>` : p.hold && p.kept < 0 && k < POTION ? btn("keep" + j, `${ico("keep")}<span class="word">${tr("keep")}</span> ${p.hold}`, "mini", `aria-label="${tr("keep")} ${p.hold}"`) : "");
@@ -380,14 +373,8 @@ function goalList(at, t, before = 0) {
     .map((goal, i) => row(before & (2 << i) || (typeof t === "number" ? t & (2 << i) : t.won && goalMet(goal, t)), goalText(goal)))
     .join("")}</ul>`;
 }
-// The nearest thing still to come, and how close it is.
-function nextGift(doc) {
-  const w = ahead(doc)[0];
-  if (!w) return "";
-  const sign = w.by === "stars" ? "★" : "",
-    line = w.by === "night" ? tr("night", w.at) : `${w.by === "codex" ? tr("codex") : w.by === "eclipse" ? tr("eclipseT") : ""} ${sign}${w.have} / ${w.at}`;
-  return `<div class="next">${giftIcon(w)}<div><small>${tr("nextGift")} · ${giftName(w)}</small><div class="bar"><i style="width:${Math.max(3, (100 * w.have) / w.at)}%"></i></div></div><b>${line}</b></div>`;
-}
+// The best result of a stage so far.
+const bestOf = (i) => (nights[i].endless ? time(Keeper.doc.b[i] * T) : tr("o_boss", Keeper.doc.b[i]));
 function results() {
   const p = me();
   if (!p) return;
@@ -395,20 +382,21 @@ function results() {
     doc = Keeper.doc,
     n = nights[g.stage],
     night = g.stage < NIGHTS,
-    left = unseen(doc).length,
-    best = Object.entries(p.tale).sort((a, b) => b[1] - a[1])[0],
+    top = Object.entries(p.tale).sort((a, b) => b[1] - a[1])[0],
     endless = n.endless;
   const title = endless ? time(g.t) : won ? tr("win") : tr("loss"),
     care = !won && !conn && doc.q[0] === g.stage && doc.q[1] >= 2;
-  const onward = left
-    ? btn("unveil", tr("go"), "primary")
-    : won && night && !conn
-      ? btn("nights", beaten(doc) < NIGHTS && g.stage < NIGHTS - 1 ? tr("nextNight") : tr("nightsT"), "primary")
+  const onward =
+    won && night && !conn
+      ? btn("nights", beaten(doc) < NIGHTS ? tr("nextNight") : tr("nightsT"), "primary")
       : !conn
         ? btn("launch", tr("retry"), "primary")
         : host
           ? btn("regroup", tr("regroup"), "primary")
           : `<p>${tr("waitHost")}</p>`;
+  // a new best says so, else the one to beat
+  const news = [outcome.record && bestOf(g.stage), outcome.eclipse && `${tr("eclipseT")} ${g.eclipse}`].filter(Boolean),
+    best = news.length ? `<p class="teal">${tr("record")} · ${news.join(" · ")}</p>` : doc.b[g.stage] ? `<p class="gold">${tr("best")} · ${bestOf(g.stage)}</p>` : "";
   view(
     "result",
     panel(
@@ -417,13 +405,11 @@ function results() {
       `<div class="stack">
  ${endless ? "" : `<div class="laurel ${won ? "won" : ""}">${stars(won ? outcome.stars | (night ? doc.s[g.stage] : 0) : night ? doc.s[g.stage] : 0)}</div>`}
  <div class="result"><span>${tr("survival")}<b>${time(g.t)}</b></span><span>${tr("kills")}<b>${g.kills}</b></span><span>${tr("level")}<b>${g.lv}</b></span><span>${tr("damage")}<b>${p.dm.toLocaleString(language)}</b></span></div>
- ${outcome.record ? `<p class="teal">${tr("record")}</p>` : ""}
+ ${best}
  ${goalList(g.stage, tale, night ? doc.s[g.stage] : 0)}
  ${outcome.fresh.length ? `<div><p class="gold">✦ ${tr("newFind")} ${outcome.fresh.length}</p><div class="combos">${outcome.fresh.slice(0, 9).map((id) => recipeChip(id, "fresh")).join("")}</div></div>` : ""}
- ${best && best[1] > 0 ? `<p>${tr("shine")} · <b class="teal">${nameOf(+best[0])}</b> ${Math.round((100 * best[1]) / Math.max(1, p.dm))}%</p>` : ""}
- <div class="gain">${STONE}<b class="plus">+${outcome.gain}</b><small>${tr("stones")} ${stones(doc)}</small></div>
+ ${top && top[1] > 0 ? `<p>${tr("shine")} · <b class="teal">${nameOf(+top[0])}</b> ${Math.round((100 * top[1]) / Math.max(1, p.dm))}%</p>` : ""}
  ${won || endless ? "" : `<p>${nights[g.stage].meet || g.stage === 0 ? tr("y" + Math.min(g.stage, 11) + "_1") : tr("lost")}</p>`}
- ${nextGift(doc)}
  ${care ? `<div class="care">${btn("care", `${ico("wish")}${tr("care")}`, "pick" + (calm ? " on" : ""), `aria-pressed="${calm}"`)}<p>${tr("careD")}</p></div>` : ""}
  </div><div class="actions">${btn("home", tr("home"))}${won && night && !conn ? btn("launch", tr("retry")) : ""}${onward}</div>`,
       "",

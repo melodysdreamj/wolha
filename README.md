@@ -16,21 +16,21 @@ Choose a language with the globe on the title screen or in the lobby. All 58 tra
 
 ## Your first run
 
-At the start one night, one hero, four weapons and four charms are open, also for people who played 1.1.2. The first night starts with one press. Yoonseul carries a **Wind Fan**. When **Paper Crane** or **Lightning** appears, take it and raise both weapons to level 2. They bloom: a single fan attack now launches cranes or spreads lightning. Late in the night a boss appears. Defeat it and the next night opens.
+Everything is open from the first start: all four heroes, twelve nights, sixteen weapons and twelve charms. The first night starts with one press. Yoonseul carries a **Wind Fan**. When **Paper Crane** or **Lightning** appears, take it and raise both weapons to level 2. They bloom: a single fan attack now launches cranes or spreads lightning. Late in the night a boss appears. Defeat it and the night is won.
 
 | Action | Keyboard | Touch or mouse |
 | --- | --- | --- |
 | Move | WASD or arrow keys | Drag |
 | Use a fully charged ultimate | Space or X | Dragon button |
-| Choose a card | 1, 2, 3 (or 4) | Select a card |
+| Choose a card | 1, 2, 3, 4 | Select a card |
 | Draw new cards | R | Reroll button |
 | Open the battle menu | Esc | Pause button |
 
 ## Twelve nights
 
-Every night has its own ground, its own boss and one new kind of spirit, and three goals that give stars. Win or lose, you earn moonstones. Losing the same night twice brings an offer of help; a win with help still opens the next night.
+Every night has its own ground, its own boss and one new kind of spirit, and three goals that give stars. The next night you have not won yet is selected for you, but you can start any of them, in any order. Stars and best results are a record of what you have done; nothing is locked behind them.
 
-Nights, stars and discovered combinations open the other three heroes, twelve more weapons, eight more charms, awakenings and secret arts. The Moon Tree turns moonstones into choices, such as another reroll, keeping a card for later or a fourth card, and at most a quarter more strength. Three free battles, the endless night and ten levels of eclipse wait further on.
+Before a fight you choose the hero, the first weapon and a colour. Moon's Care makes a night gentler, and ten levels of eclipse make it harder. Three free battles and the endless night are there as well. In every fight you have four cards to choose from, four rerolls, two cards to discard, two to keep for later, and you get back up once after a fall.
 
 ## 352 combinations
 
@@ -42,25 +42,25 @@ Nights, stars and discovered combinations open the other three heroes, twelve mo
 
 Cards tell you what they complete now and what is one step away. The Combinations book keeps everything you have found and gives a hint for the rest. Pin one as your wish and its cards turn up a little more often. Carry up to five weapons (level 4) and five charms (level 3).
 
-In co-op, everyone shares experience and picks cards from their own unlocks. The host chooses the night. Use ultimates within three seconds of each other for a team attack. Stay near a fallen ally for 1.5 seconds to revive them. Opening the menu leaves the battle running for all players.
+In co-op, everyone shares experience and picks their own cards. The host chooses the night. Use ultimates within three seconds of each other for a team attack. Stay near a fallen ally for 1.5 seconds to revive them. Opening the menu leaves the battle running for all players.
 
 ## Saved progress
 
 On a Leafen server, a member's progress is kept in the app's own database, in one row tied to the member ID, and follows them to every device. Earlier versions stored nothing there. The row holds:
 
-- the stars of each night, the best time of each stage and the highest open eclipse level
+- the stars of each night, the best time of each stage and the highest eclipse level beaten
 - the combinations found and the one pinned as a wish
-- moonstones earned, the Moon Tree, and which rewards were already shown
 - the chosen hero, first weapon and colour
 - the stage last lost and the losses in a row there, the number of fights and the time played
 - a counter that grows with every save, so that two open screens do not overwrite each other
+- what 2.0.0 kept for its unlocks (moonstones, the Moon Tree, rewards shown); it stays as it was and is no longer used
 
 If a row can no longer be read, the game starts a new one and the server keeps the last unreadable text beside it. A guest's progress is not stored and ends when the page closes. The one-file edition keeps progress in the browser.
 
 <p align="center">
   <img src="screenshots/mobile-1.jpg" width="29%" alt="Wolha title screen with Yoonseul">
   <img src="screenshots/mobile-2.jpg" width="29%" alt="Yoonseul among spirits on the lotus pond">
-  <img src="screenshots/mobile-3.jpg" width="29%" alt="Three skill cards with the combinations they complete">
+  <img src="screenshots/mobile-3.jpg" width="29%" alt="Skill cards with the combinations they complete">
 </p>
 
 ## Build and review
@@ -73,17 +73,17 @@ leafen app build . -o ../wolha-2.0.0.zip
 
 The result is unsigned. The release adds the developer signature. Compare the unpacked files except `signature.json` to verify the build.
 
-Run `node --test tests/` with Node.js 24. It makes every one of the 352 combinations in the real engine and checks that it changes the fight, that attacks from the sky always leave a way out, that every unlock can be reached, and that saving, merging, translations and co-op data hold. It takes about three minutes.
+Run `node --test "tests/*.test.cjs"` with Node.js 24. It makes every one of the 352 combinations in the real engine and checks that it changes the fight, that attacks from the sky always leave a way out, that everything can be chosen with an empty and with an old save, and that saving, merging, translations and co-op data hold. It takes about three minutes.
 
 - [engine.js](ui/engine.js) handles movement, attacks and levels. [recipes.js](ui/recipes.js) lists the combinations and [arsenal.js](ui/arsenal.js) says what they do. [nights.js](ui/nights.js) holds the stages and bosses, [grounds.js](ui/grounds.js) what lies on the ground.
-- [progress.js](ui/progress.js) holds the unlocks and the saved progress, [progress.go](worker/progress.go) keeps it on the server. [wire.js](ui/wire.js) writes and checks co-op messages.
+- [progress.js](ui/progress.js) holds the saved progress, [progress.go](worker/progress.go) keeps it on the server. [wire.js](ui/wire.js) writes and checks co-op messages.
 - [moonlight.js](ui/moonlight.js) is the WebGL2 renderer, with its shaders in [glsl.js](ui/glsl.js) and the staging of every effect in [spectacle.js](ui/spectacle.js). [paint.js](ui/paint.js) takes over on Canvas 2D where WebGL2 is missing; add `?renderer=2d` to the address to see it.
 - [art](art) holds the painted sheets and their [prompts](art/PROMPTS.md). After changing one, run `node tools/pack-art.cjs` (it needs the `sharp` package) to rebuild [ui/art](ui/art) and [frames.js](ui/frames.js).
-- `node tools/bots.cjs nights` lets three bots of different skill play every night without a screen and prints how often each wins. `career` and `eclipse` measure the unlocks and the optional levels.
+- `node tools/bots.cjs nights` lets three bots of different skill play every night without a screen and prints how often each wins and how many combinations a fight makes. `career` plays all nights one after the other, and `eclipse` measures the optional levels.
 - [messages.js](ui/messages.js) contains the editable translations. [localize.js](ui/localize.js) handles the language picker and localized co-op messages.
 - [game.js](ui/game.js) runs the host simulation and client controls, [menu.js](ui/menu.js) the screens. [squad.go](worker/squad.go) relays room inputs and host frames.
 - Fullscreen is used by the full-screen button. Clipboard write is used when copying a guest invitation link. The game requests no workspace services.
-- [Screenshots](screenshots) show the English interface of 2.0.0. The test player played the fights, with a save that already had most nights and combinations open.
+- [Screenshots](screenshots) show the English interface, with a save that already had some nights beaten and combinations found. The test player played the fights.
 
 ### Release
 

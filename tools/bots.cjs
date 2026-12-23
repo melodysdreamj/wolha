@@ -1,6 +1,6 @@
 // Three bots play the real engine without a screen, to measure how hard the nights are.
-//   node tools/bots.cjs nights [plays] [stages]    first-try wins at realistic progress, by bot and night
-//   node tools/bots.cjs career [seed]              one long career: when everything opens
+//   node tools/bots.cjs nights [plays] [stages]    first-try wins and combinations made, by bot and night
+//   node tools/bots.cjs career [bot] [seed]        one long career: tries a night, stars and recipes found
 //   node tools/bots.cjs eclipse [plays]            the optional levels, for the skilled bot
 // Every play has its own seed, so the same command gives the same table.
 const fs = require("node:fs"),
@@ -22,7 +22,7 @@ function engine(root = path.join(__dirname, "..", "ui"), more = [], extra = "") 
     code = files.concat(more).map((f) => fs.readFileSync(path.join(root, f + ".js"), "utf8").replace('"use strict";', "")).join("\n"),
     box = vm.createContext({ Math: math, structuredClone, console, setTimeout, clearTimeout });
   for (const k of Object.getOwnPropertyNames(Math)) math[k] = Math[k];
-  const names = "T SIZE BORDER WEAPONS CHARMS CHARM POTION BLESSING FULL WAKE REROLL BAN HOLD RECIPES FIRST_WAKE FIRST_SECRET NIGHTS ENDLESS skills nights pairs secrets recipe pairAt wakeId secretId rewards tree world step choose take attune discover complete prospects missing spawn hit kit player tally goalMet caught newDoc cleanDoc settle loadOf opened ahead buy stones spent mergeDocs hasRecipe addRecipe starsOf foundOf beaten boss nearest dist cast moons laws drawChoices BULLET AWAKE DEEP CALM omen omens fall wayOut leaveWay spare signs styles floors steps wading onIce setKegs light";
+  const names = "T SIZE BORDER WEAPONS CHARMS CHARM POTION BLESSING FULL WAKE REROLL BAN HOLD RECIPES FIRST_WAKE FIRST_SECRET NIGHTS ENDLESS skills nights pairs secrets recipe pairAt wakeId secretId world step choose take attune discover complete prospects missing spawn hit kit player tally goalMet caught newDoc cleanDoc settle loadOf nextNight mergeDocs hasRecipe addRecipe starsOf foundOf beaten boss nearest dist cast moons laws drawChoices BULLET CALM omen omens fall wayOut leaveWay spare signs styles floors steps wading onIce setKegs light";
   const api = vm.runInContext("(() => {" + code + "\nreturn {" + [...new Set((names + " " + extra).split(" ").filter(Boolean))].map((k) => k + ": typeof " + k + ' === "undefined" ? undefined : ' + k).join(",") + "};})()", box);
   api.seed = (n) => (math.random = seeded(n));
   return api;
@@ -127,54 +127,38 @@ function play(E, name, stage, doc, seed, { calm = false, eclipse = 0, limit = 1e
   }
   return { ...E.tally(g, p), hp: p.hp, g, p };
 }
-// The progress a player has when first standing before a night: everything earlier beaten the way this bot beats it.
-function career(E, name, seed, { nightsOnly = false, hours = 40, log = null } = {}) {
+// A long career: the nights one after the other, now and then an older one for its stars, and once all are
+// beaten also the darker levels.
+function career(E, name, seed, { hours = 40, log = null } = {}) {
   let doc = E.newDoc(),
-    n = 0,
-    dry = 0,
-    longest = 0,
-    firstGift = 0;
+    n = 0;
   const rnd = seeded(seed + 99),
-    tries = Array(E.NIGHTS).fill(0),
-    firsts = Array(E.NIGHTS).fill(null),
-    events = [];
+    tries = Array(E.NIGHTS).fill(0);
   while (doc.d < hours * 3600) {
-    const o = E.opened(doc),
-      next = E.beaten(doc);
-    if (nightsOnly && next >= E.NIGHTS) break;
-    // mostly the next night, now and then an older one for its stars
-    let stage = Math.min(next, E.NIGHTS - 1),
+    const all = E.beaten(doc) === E.NIGHTS,
+      next = E.nextNight(doc),
+      lack = doc.s.map((v, i) => (v && v < 7 ? i : -1)).filter((i) => i >= 0);
+    let stage = next,
       eclipse = 0;
-    const lack = doc.s.map((v, i) => (v && v < 7 ? i : -1)).filter((i) => i >= 0);
-    if (next >= E.NIGHTS || (doc.q[1] >= 2 && lack.length)) {
+    if (all || (doc.q[1] >= 2 && lack.length)) {
       if (lack.length && rnd() < 0.7) stage = lack[Math.floor(rnd() * lack.length)];
-      else if (next >= E.NIGHTS) {
+      else if (all) {
         stage = Math.floor(rnd() * E.NIGHTS);
-        eclipse = Math.max(1, doc.e);
+        eclipse = Math.min(10, Math.max(1, doc.e));
       }
     }
-    doc.h = o.heroes[Math.floor(rnd() * o.heroes.length)];
-    if (doc.t[4]) doc.a = 1 + o.weapons[Math.floor(rnd() * o.weapons.length)];
-    const calm = doc.q[0] === stage && doc.q[1] >= 2 && stage === next,
+    doc.h = Math.floor(rnd() * 4);
+    doc.a = Math.floor(rnd() * (E.WEAPONS + 1));
+    const calm = doc.q[0] === stage && doc.q[1] >= 2 && !(doc.s[stage] & 1),
       t = play(E, name, stage, doc, seed * 1000 + n, { calm, eclipse });
-    if (stage === next) {
-      tries[stage]++;
-      if (firsts[stage] === null) firsts[stage] = { won: t.won, load: E.loadOf(doc) };
-    }
+    if (!(doc.s[stage] & 1)) tries[stage]++;
     const got = E.settle(doc, t);
     doc = got.doc;
     doc.d += 25 + 4 * t.lv; // the way back, and four seconds a card
     n++;
-    for (let i; (i = [3, 0, 5, 7, 8, 1, 2, 4, 6, 9].find((j) => E.buy(doc, j))) !== undefined; ) doc = E.buy(doc, i);
-    if (got.gifts.length) {
-      if (!firstGift) firstGift = doc.d;
-      longest = Math.max(longest, dry);
-      dry = 0;
-      events.push([n, doc.d, got.gifts.map((w) => w.what + w.n).join(" ")]);
-    } else dry++;
     log?.(n, stage, eclipse, t, got, doc);
   }
-  return { doc, plays: n, tries, firsts, events, longest, firstGift };
+  return { doc, plays: n, tries };
 }
 module.exports = { engine, bots, play, career, seeded };
 
@@ -183,52 +167,40 @@ if (require.main === module) {
     [what = "nights", a, c] = process.argv.slice(2);
   const pct = (n, d) => (d ? String(Math.round((100 * n) / d)) : "-").padStart(4) + "%";
   if (what === "nights") {
-    // progress is taken from average careers, then every bot meets each night with it for the first time
     const plays = Number(a) || 20,
       only = c ? c.split(",").map(Number) : [...Array(E.NIGHTS).keys()],
-      docs = [];
-    for (let s = 1; s <= 3; s++) {
-      const kits = [];
-      let kept = null;
-      career(E, "average", s, { nightsOnly: true, log: (n, stage, e, t, got, doc) => (kept = doc) && doc.s.forEach((v, i) => v && i + 1 < E.NIGHTS && !kits[i + 1] && (kits[i + 1] = structuredClone(doc))) });
-      kits[0] = E.newDoc();
-      docs.push(kits);
-    }
-    console.log("night   " + Object.keys(bots).map((n) => n.padStart(8)).join("") + "    level  pairs  wakes  secrets  kills  lost at (average)");
+      names = Object.keys(bots),
+      kinds = ["pair", "wake", "secret"];
+    console.log("night   " + names.map((n) => n.padStart(8)).join("") + "    combinations a fight    level  pairs  wakes  secrets  kills  lost at (average)");
     for (const stage of only) {
       const row = [],
-        sum = { lv: 0, pair: 0, wake: 0, secret: 0, kill: 0, n: 0, lost: [] };
-      for (const name of Object.keys(bots)) {
-        let won = 0;
+        made = [],
+        sum = { lv: 0, pair: 0, wake: 0, secret: 0, kill: 0, lost: [] };
+      for (const name of names) {
+        let won = 0,
+          count = 0;
         for (let i = 0; i < plays; i++) {
-          const doc = docs[i % 3][stage] || docs.map((k) => k[stage]).find(Boolean) || E.newDoc(),
-            heroes = E.opened(doc).heroes;
-          doc.h = heroes[i % heroes.length];
-          const t = play(E, name, stage, doc, 5000 + stage * 100 + i);
+          const t = play(E, name, stage, { ...E.newDoc(), h: i % 4 }, 5000 + stage * 100 + i);
           if (t.won) won++;
+          for (const k of kinds) count += t[k];
           if (name === "average") {
-            for (const k of ["lv", "pair", "wake", "secret", "kill"]) sum[k] += t[k];
-            sum.n++;
+            for (const k of ["lv", "kill", ...kinds]) sum[k] += t[k];
             if (!t.won) sum.lost.push(t.sec);
           }
         }
         row.push(pct(won, plays).padStart(8));
+        made.push((count / plays).toFixed(1).padStart(6));
       }
-      console.log(String(stage + 1).padEnd(8) + row.join("") + "   " + ["lv", "pair", "wake", "secret", "kill"].map((k) => (sum[k] / sum.n).toFixed(k === "kill" ? 0 : 1).padStart(6)).join(" ") + "   " + sum.lost.map((s) => s + "s").join(" "));
+      console.log(String(stage + 1).padEnd(8) + row.join("") + "    " + made.join("") + "      " + ["lv", ...kinds, "kill"].map((k) => (sum[k] / plays).toFixed(k === "kill" ? 0 : 1).padStart(6)).join(" ") + "   " + sum.lost.map((s) => s + "s").join(" "));
     }
   } else if (what === "career") {
-    for (const name of a && bots[a] ? [a] : ["new", "average", "skilled"]) {
+    for (const name of a && bots[a] ? [a] : Object.keys(bots)) {
       const r = career(E, name, Number(c) || 1, { hours: 14 });
-      console.log(`\n${name}: ${r.plays} plays, first gift after ${Math.round(r.firstGift)} s, longest wait ${r.longest} plays, tries a night ${r.tries.join(" ")}, recipes ${E.foundOf(r.doc)}, stars ${E.starsOf(r.doc)}, eclipse ${r.doc.e}, tree ${r.doc.t.join("")}`);
-      for (const [n, d, what] of r.events) console.log(`  play ${String(n).padStart(3)}  ${(d / 3600).toFixed(1)} h  ${what}`);
+      console.log(`${name}: ${r.plays} plays, tries a night ${r.tries.join(" ")}, recipes ${E.foundOf(r.doc)}, stars ${E.starsOf(r.doc)}, eclipse ${Math.max(0, r.doc.e - 1)}`);
     }
   } else if (what === "eclipse") {
     const plays = Number(a) || 12,
       doc = E.newDoc();
-    doc.s.fill(7);
-    doc.r = "f".repeat(doc.r.length);
-    doc.m = 1e5;
-    doc.t = E.tree.map((q) => q.cost.length);
     for (let level = 0; level <= 10; level += 2) {
       let won = 0;
       for (let i = 0; i < plays; i++) if (play(E, "skilled", [0, 3, 6, 9, 11][i % 5], doc, 900 + i, { eclipse: level }).won) won++;

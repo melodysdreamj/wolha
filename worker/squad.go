@@ -28,7 +28,7 @@ const (
 // simulation frames. Everyone else can supply only their own controls.
 type player struct {
 	ID    string `json:"id"`
-	Load  [7]int `json:"load"`
+	Load  [4]int `json:"load"`
 	Ready bool   `json:"ready"`
 	Keys  int    `json:"keys"`
 	X     int    `json:"x"`
@@ -134,9 +134,9 @@ func (st *roomState) accept(from roomSender, raw string, now int64) bool {
 	}
 	p.Frame, p.Seat, p.Beat, p.Fight, p.Team = "", 0, 0, false, [4]string{}
 	p.seen = now
-	// Hero, first weapon, open weapons and charms, moon tree, wished recipe, look
-	// and leave to awaken: the numbers of loadOf in ui/progress.js.
-	for i, m := range []int{3, 16, 65535, 4095, 1073741823, 352, 63} {
+	// Hero, first weapon, wished recipe, look with the gentler night: the numbers of
+	// loadOf in ui/progress.js. Everybody may choose any of them, but nothing else.
+	for i, m := range []int{3, 16, 352, 15} {
 		p.Load[i] = max(0, min(p.Load[i], m))
 	}
 	p.X = max(-1, min(480, p.X))

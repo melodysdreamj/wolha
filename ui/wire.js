@@ -2,7 +2,7 @@
 // Co-op: only the room leader simulates. Guests receive compact, rounded visual state as JSON.
 // The worker authenticates the sender but relays the leader's frame unchanged, so everything is checked
 // here before the HUD, the menus or a renderer may use it.
-const WIRE = 3, // raise it when a frame changes its shape
+const WIRE = 4, // raise it when a frame changes its shape
   FX_KINDS = "hit burst slash chain death hurt heal guard block lane ring beam dash shade spore pull sun again hush secret".split(" "),
   TURNED = new Set(["slash", "shade", "block", "lane"]); // their b is an angle
 
@@ -23,7 +23,7 @@ const AT = [-300, 2100],
   shadeRow = [["x", 1, ...AT], ["y", 1, ...AT]],
   playerRow = [
     ["s", 1, 0, 3], ["h", 1, 0, 3], ["x", 1, ...AT], ["y", 1, ...AT], ["hp", 1, 0, 9999], ["max", 1, 1, 9999], ["u", 10, 0, 100], ["inv", 1, 0, 999], ["rev", 1, 0, 99],
-    ["face", 1, -1, 1], ["walk", 1, 0, 1e7], ["guard", 1, 0, 9], ["look", 1, 0, 7], ["reroll", 1, 0, 9], ["ban", 1, 0, 9], ["hold", 1, 0, 9], ["cards", 1, 3, 4],
+    ["face", 1, -1, 1], ["walk", 1, 0, 1e7], ["guard", 1, 0, 9], ["look", 1, 0, 7], ["reroll", 1, 0, 9], ["ban", 1, 0, 9], ["hold", 1, 0, 9],
     ["kept", 1, -1, 29], ["turn", 1, 0, 15], ["kills", 1, 0, 1e7], ["dm", 1, 0, 1e12], ["least", 100, 0, 1], ["falls", 1, 0, 999], ["pin", 1, -1, RECIPES - 1],
   ],
   worldRow = [
@@ -106,7 +106,6 @@ function unpackPlayer(raw) {
   p.shade = rows(raw.shade, shadeRow, 2);
   const [id, d] = numbers(raw.top, 2, 1e12, -1);
   p.tale = countIn(id, RECIPES - 1) ? { [id]: d } : {};
-  p.can = [];
   return p;
 }
 function unpack(raw) {

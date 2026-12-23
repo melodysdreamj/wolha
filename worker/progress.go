@@ -9,7 +9,8 @@ import (
 
 // What a member keeps between fights. One row a person, found by the account
 // the server names, never by anything the screen says. The fields are those of
-// ui/progress.js; only what is known here is kept, each within its range.
+// ui/progress.js; only what is known here is kept, each within its range. The
+// unlocks of 2.0.0 (M, T, N) are kept as they came and mean nothing any more.
 type progress struct {
 	V int    `json:"v"`
 	S []int  `json:"s"`

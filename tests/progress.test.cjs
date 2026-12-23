@@ -1,11 +1,12 @@
-// What is kept between fights: the document, merging, unlocks, and the table a member's row lives in.
+// What is kept between fights: the document, merging, a game that is open from the start, and the table a
+// member's row lives in.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { engine, seeded } = require("../tools/bots.cjs");
-const E = engine(undefined, [], "bits orHex unseen seen reached prune gifted");
+const E = engine(undefined, [], "bits orHex");
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const root = path.join(__dirname, "..");
 
@@ -25,8 +26,7 @@ test("a document of any shape becomes a sound one, or none", () => {
   const wild = E.cleanDoc({ v: 1, s: [9, "7", 3, null, 7], b: "no", r: "zz", m: -5, t: [99, 99, 99], n: "<b>", p: 1e9, h: 77, a: -3, k: "4", q: 3, c: 1.5, d: {}, extra: 1 });
   assert.deepEqual(plain(E.cleanDoc(wild)), plain(wild));
   assert.equal(wild.s.length, E.NIGHTS);
-  assert.ok(wild.s.every((v, i) => v <= 7 && (!i || !v || wild.s[i - 1])));
-  assert.ok(E.stones(wild) >= 0);
+  assert.deepEqual(plain(wild.s.slice(0, 5)), [7, 0, 3, 0, 7], "a night may be beaten before those in front of it");
   assert.equal(wild.extra, undefined);
   for (let i = 0; i < 40; i++) assert.deepEqual(plain(E.cleanDoc(some(i))), plain(some(i)));
 });
@@ -40,7 +40,6 @@ test("two devices never lose a night, a star or a recipe to each other", () => {
         for (let k = 0; k < 3; k++) {
           const t = { stage: Math.min(E.NIGHTS - 1, E.beaten(d)), eclipse: 0, won: rnd() < 0.7, sec: 200, share: 1, kill: 300, lv: 9, pair: 9, wake: 9, secret: 9, least: 90, falls: 0, few: 3, boss: 5, found: [Math.floor(rnd() * E.RECIPES)], calm: false };
           d = E.settle(d, t).doc;
-          for (let j = 0; j < 10; j++) d = E.buy(d, j) || d;
         }
         return d;
       };
@@ -49,96 +48,89 @@ test("two devices never lose a night, a star or a recipe to each other", () => {
       both = E.mergeDocs(base, phone, desk);
     both.s.forEach((v, n) => assert.equal(v & (phone.s[n] | desk.s[n]), phone.s[n] | desk.s[n]));
     for (let id = 0; id < E.RECIPES; id++) assert.equal(E.hasRecipe(both, id), E.hasRecipe(phone, id) || E.hasRecipe(desk, id));
-    assert.equal(both.m, base.m + (phone.m - base.m) + (desk.m - base.m));
-    assert.ok(E.stones(both) >= 0, "no debt");
+    assert.equal(both.c, base.c + (phone.c - base.c) + (desk.c - base.c));
     // sending the same work twice adds nothing
     assert.deepEqual(plain(E.mergeDocs(phone, phone, both)), plain({ ...both, p: phone.p, h: phone.h, a: phone.a, k: phone.k, q: phone.q }));
   }
 });
 
-test("every unlock can be reached, in any order, and each has its moment once", () => {
-  const all = E.rewards.map((w) => w.id);
-  // by nights only, then stars, then recipes, and the other way round
-  for (const order of [["night", "stars", "codex", "eclipse"], ["codex", "stars", "night", "eclipse"], ["eclipse", "stars", "codex", "night"]]) {
-    let doc = E.newDoc();
-    const shown = [];
-    const show = () => {
-      for (let w; (w = E.unseen(doc)[0]); ) {
-        shown.push(w.id);
-        doc = E.seen(doc, w.id);
+// The save of a 2.0.0 player half way through: six nights beaten, some of the moon tree bought.
+const OLD = { v: 1, s: [7, 7, 5, 7, 7, 7, 0, 0, 0, 0, 0, 0], b: [12, 14, 15, 13, 16, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], e: 0, r: "3f1".padEnd(88, "0"), m: 711, t: [3, 0, 0, 0, 0, 0, 0, 4, 4, 1], n: "1ffb", p: 20, h: 1, a: 0, k: 0, q: [6, 1], c: 9, d: 2100 };
+
+test("a save of 2.0.0 loads without loss", () => {
+  const doc = plain(E.cleanDoc(OLD));
+  assert.deepEqual(doc, OLD);
+  const won = E.settle(doc, { stage: 6, eclipse: 0, won: true, sec: 200, share: 1, kill: 300, lv: 9, pair: 9, wake: 0, secret: 0, least: 0.9, falls: 0, few: 3, boss: 20, found: [], calm: false }).doc;
+  for (const k of ["m", "t", "n"]) assert.deepEqual(plain(won[k]), OLD[k], k + " stays as it came");
+  assert.equal(won.s[6] & 1, 1);
+});
+
+test("everything can be chosen with an empty and with an old save", () => {
+  for (const saved of [E.newDoc(), E.cleanDoc(OLD)]) {
+    const start = (stage, more = {}, calm = false, eclipse = 0) => E.world([{ id: "a", load: E.loadOf({ ...saved, ...more }, calm), ult: 0 }], stage, eclipse);
+    for (let stage = 0; stage < E.nights.length; stage++) {
+      const g = start(stage, { h: stage % 4 });
+      for (let i = 0; i < 60; i++) E.step(g, [{ x: 240, y: 360, ult: 0 }]);
+      assert.equal(g.stage, stage);
+      assert.ok(g.mobs.length);
+    }
+    for (let h = 0; h < 4; h++) {
+      assert.equal(start(0, { h, a: 0 }).players[0].list[0], h, "the hero's own weapon");
+      for (let a = 1; a <= E.WEAPONS; a++) {
+        const p = start(0, { h, a }).players[0];
+        assert.deepEqual([p.h, ...p.list], [h, a - 1]);
       }
-      assert.ok(E.cleanDoc(doc));
-      const o = E.opened(doc);
-      assert.equal(new Set(o.weapons).size, o.weapons.length);
-      assert.equal(new Set(o.charms).size, o.charms.length);
-    };
-    for (const by of order) {
-      if (by === "night") for (let i = 0; i < E.NIGHTS; i++) (doc.s[i] |= 1), show();
-      if (by === "stars") for (let i = 0; i < E.NIGHTS; i++) (doc.s[i] = 7), show();
-      if (by === "codex") for (let i = 0; i < E.RECIPES; i++) E.addRecipe(doc, i), show();
-      if (by === "eclipse") for (let i = 1; i <= 10; i++) (doc.e = i), show();
     }
-    assert.deepEqual([...shown].sort((a, b) => a - b), [...all]);
-    const o = E.opened(doc);
-    assert.equal(o.heroes.length, 4);
-    assert.equal(o.weapons.length, E.WEAPONS);
-    assert.equal(o.charms.length, E.CHARMS);
-    assert.ok(o.awake && o.deep && o.endless && o.eclipse && o.free.length === 3 && o.looks.length === 6);
-    assert.equal(E.ahead(doc).length, 0);
+    for (let k = 0; k < 6; k++) for (const calm of [false, true]) assert.deepEqual([start(0, { k }, calm).players[0].look, start(0, { k }, calm).players[0].calm], [k, calm]);
+    for (let e = 0; e <= 10; e++) assert.equal(start(11, {}, false, e).eclipse, e);
+    assert.equal(start(0, { p: E.RECIPES - 1 }).players[0].pin, E.RECIPES - 1);
   }
-});
-
-test("nothing is asked for that cannot be made yet", () => {
-  // the recipes needed for an unlock exist among what is open before it
-  for (const w of E.rewards.filter((q) => q.by === "codex")) {
-    const doc = E.newDoc(),
-      earlier = E.rewards.filter((q) => q.by === "codex" && q.at < w.at),
-      weapons = new Set([0, 1, 4, 5]),
-      charms = new Set([0, 1, 3, 4]);
-    for (let i = 0; i < E.NIGHTS; i++) doc.s[i] = 1; // every night beaten, no goal met
-    for (const q of E.rewards) if (q.by === "night" && (q.what === "weapon" || q.what === "hero")) weapons.add(q.n);
-    for (const q of E.rewards) if (E.starsOf(doc) >= q.at && q.by === "stars") q.what === "weapon" ? weapons.add(q.n) : q.what === "charm" && charms.add(q.n - E.CHARM);
-    for (const q of earlier) q.what === "weapon" ? weapons.add(q.n) : q.what === "charm" && charms.add(q.n - E.CHARM);
-    let open = 0;
-    for (let id = 0; id < E.RECIPES; id++) {
-      const r = E.recipe(id);
-      if (r.kind === "wake" && !earlier.some((q) => q.what === "awake")) continue;
-      if (r.kind === "secret" && !earlier.some((q) => q.what === "deep")) continue;
-      if (r.parts.every((k) => (k < E.CHARM ? weapons.has(k) : charms.has(k - E.CHARM)))) open++;
-    }
-    assert.ok(open * 0.85 >= w.at || w.at > 230, `${w.what} ${w.n} asks for ${w.at}, ${open} can be made`);
-  }
-});
-
-test("the moon tree gives choices, and at most a quarter more strength", () => {
-  const rich = E.newDoc();
-  rich.m = 1e6;
-  let doc = rich;
-  for (let i = 0; i < E.tree.length; i++) for (let next; (next = E.buy(doc, i)); ) doc = next;
-  assert.deepEqual(plain(doc.t), plain(E.tree.map((q) => q.cost.length)));
-  const start = (d) => {
+  // and what is brought into a fight does not depend on the save
+  const bring = (doc) => {
     E.seed(1);
-    return E.world([{ id: "a", load: E.loadOf(d), ult: 0 }], 0).players[0];
+    return plain(E.world([{ id: "a", load: E.loadOf({ ...doc, h: 0, p: -1 }), ult: 0 }], 0).players[0]);
   };
-  const a = start(rich),
-    b = start(doc);
-  assert.ok(b.max / a.max <= 1.25, "health " + b.max / a.max);
-  assert.ok(b.might / a.might <= 1.25, "might " + b.might / a.might);
-  assert.equal(E.buy(E.newDoc(), 0), null, "no debt");
+  assert.deepEqual(bring(E.newDoc()), bring(E.cleanDoc(OLD)));
 });
 
-test("the first unlock comes within the first two fights, win or lose", () => {
-  for (const won of [true, false]) {
-    let doc = E.newDoc(),
-      gain = 0;
-    for (let i = 0; i < 2; i++) {
-      const got = E.settle(doc, { stage: 0, eclipse: 0, won, sec: 170, share: won ? 1 : 0.7, kill: 200, lv: 9, pair: 1, wake: 0, secret: 0, least: 40, falls: 1, few: 3, boss: 20, found: [i], calm: false });
-      doc = got.doc;
-      gain += got.gain;
-    }
-    assert.ok(won ? E.opened(doc).heroes.length > 1 : [...Array(E.tree.length).keys()].some((i) => E.buy(doc, i)), "something new after two fights");
-    assert.ok(gain > 0);
+test("every weapon, charm and awakening is in the cards of the first night", () => {
+  const seen = new Set();
+  E.seed(5);
+  for (let i = 0; i < 400; i++) {
+    const g = E.world([{ id: "a", load: E.loadOf(E.newDoc()), ult: 0 }], 0),
+      p = g.players[0];
+    E.drawChoices(g, p);
+    assert.equal(p.choices.length, 4);
+    assert.equal(new Set(p.choices).size, 4);
+    p.choices.forEach((k) => seen.add(k));
+    // a weapon at its last level meets the charm that is there from the start
+    p.lv[0] = 4;
+    E.drawChoices(g, p);
+    assert.ok(p.choices.includes(E.WAKE + p.gems[0] - E.CHARM));
   }
+  for (let k = 0; k < E.POTION; k++) assert.ok(seen.has(k), "card " + k);
+});
+
+test("the next night is offered first", () => {
+  const next = (...won) => E.nextNight({ ...E.newDoc(), s: Array.from({ length: E.NIGHTS }, (_, i) => +won.includes(i)) });
+  assert.equal(next(), 0);
+  assert.equal(next(0, 1), 2);
+  assert.equal(next(0, 6), 7);
+  assert.equal(next(11), 0);
+  assert.equal(next(...Array(12).keys()), 11);
+  assert.equal(E.nextNight(E.cleanDoc(OLD)), 6);
+});
+
+test("the highest eclipse is a record, and a gentler night sets no time", () => {
+  const t = { stage: 2, eclipse: 4, won: true, sec: 200, share: 1, kill: 300, lv: 9, pair: 9, wake: 9, secret: 9, least: 0.9, falls: 0, few: 3, boss: 30, found: [], calm: false },
+    one = E.settle(E.newDoc(), t);
+  assert.ok(one.eclipse);
+  assert.equal(one.doc.e, 5);
+  assert.equal(E.settle(one.doc, t).eclipse, false);
+  const soft = E.settle(one.doc, { ...t, eclipse: 0, boss: 9, calm: true });
+  assert.equal(soft.doc.b[2], 30);
+  assert.equal(soft.record, false);
+  assert.ok(E.settle(one.doc, { ...t, eclipse: 0, boss: 9 }).record);
 });
 
 // ---------------------------------------------------------------- the table and the worker's rules for it
@@ -204,30 +196,32 @@ test("nothing is written before a read succeeded, and a refused write is merged"
   const a = keeper({ server });
   await a.Keeper.start("member");
   const doc = structuredClone(plain(a.Keeper.doc));
-  doc.m = 40;
+  doc.c = 40;
   a.Keeper.save(doc);
   await settled();
   assert.ok(!calls.includes("keep"), "no write while the first read fails");
-  assert.equal(a.Keeper.doc.m, 40, "play goes on");
+  assert.equal(a.Keeper.doc.c, 40, "play goes on");
   // meanwhile another device has saved
   const other = plain(a.newDoc());
-  other.m = 25;
+  other.c = 25;
+  other.m = 7;
   other.s[0] = 1;
   row = JSON.stringify(other);
   rev = 4;
   down = false;
   await a.Keeper.flush();
   await settled();
-  assert.equal(JSON.parse(row).m, 65);
+  assert.equal(JSON.parse(row).c, 65);
+  assert.equal(JSON.parse(row).m, 7);
   assert.equal(JSON.parse(row).s[0], 1);
   // and saves again between a read and a write
   const third = JSON.parse(row);
-  third.m += 10;
+  third.c += 10;
   row = JSON.stringify(third);
   rev++;
-  a.Keeper.save({ ...plain(a.Keeper.doc), m: 70 });
+  a.Keeper.save({ ...plain(a.Keeper.doc), c: 70 });
   await settled();
-  assert.equal(JSON.parse(row).m, 80);
+  assert.equal(JSON.parse(row).c, 80);
 });
 
 test("a damaged save starts a fresh one and is put aside", async () => {
@@ -236,10 +230,10 @@ test("a damaged save starts a fresh one and is put aside", async () => {
   const a = keeper({ storage });
   a.Keeper.start("browser");
   assert.equal(a.Keeper.place, "browser");
-  assert.equal(a.Keeper.doc.m, 0);
+  assert.equal(a.Keeper.doc.c, 0);
   assert.equal(kept.get("wolha.progress.v1.damaged"), '{"v":1,"s":[1,');
-  a.Keeper.save({ ...plain(a.Keeper.doc), m: 9 });
-  assert.equal(JSON.parse(kept.get("wolha.progress.v1")).m, 9);
+  a.Keeper.save({ ...plain(a.Keeper.doc), c: 9 });
+  assert.equal(JSON.parse(kept.get("wolha.progress.v1")).c, 9);
   // a browser without storage plays on for this visit
   const b = keeper({ storage: { getItem() { throw new Error("no"); } } });
   b.Keeper.start("browser");
@@ -247,7 +241,7 @@ test("a damaged save starts a fresh one and is put aside", async () => {
   let aside;
   const c = keeper({ server: async (what, q) => (what === "progress" ? { rev: 3, doc: null, damaged: true } : ((aside = q.aside), { kept: true, rev: 4 })) });
   await c.Keeper.start("member");
-  c.Keeper.save({ ...plain(c.Keeper.doc), m: 5 });
+  c.Keeper.save({ ...plain(c.Keeper.doc), c: 5 });
   await settled();
   assert.equal(aside, true);
 });

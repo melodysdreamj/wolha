@@ -41,8 +41,9 @@ function poison(e, p, d, t = 75) {
   e.toxs = p.s;
   e.toxb = cause;
 }
+// Whole ticks only: half a tick would count past zero, and the spirit would never move again.
 function stagger(e, t) {
-  e.stun = Math.max(e.stun, boss(e.k) ? Math.min(6, t >> 2) : t);
+  e.stun = Math.max(e.stun, boss(e.k) ? Math.min(6, t >> 2) : Math.round(t));
 }
 // Everything within r of a point, in one ring.
 function toll(g, p, x, y, r, d, stun, knock, own = -1) {

@@ -1,10 +1,10 @@
-// Run all with: node --test tests/
+// Run all with: node --test "tests/*.test.cjs"
 // Co-op frames, checked with the scripts the game ships.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { engine } = require("../tools/bots.cjs");
 
-const E = engine(undefined, ["wire"], "readFrame writeFrame pack seal unseal WIRE playerRow worldRow mobRow opened newDoc loadOf ultimate");
+const E = engine(undefined, ["wire"], "readFrame writeFrame pack seal unseal WIRE playerRow worldRow mobRow newDoc loadOf ultimate");
 const plain = (v) => JSON.parse(JSON.stringify(v)); // the game's own arrays come from another realm
 const at = (row, key) => row.findIndex((q) => q[0] === key);
 
@@ -132,18 +132,18 @@ test("a frame carries what a guest needs to see", () => {
   assert.deepEqual(plain(seen.players.map((p) => p.max)), plain(g.players.map((p) => p.max)));
 });
 
-test("everybody draws from their own unlocks", () => {
-  const { g, seats } = room();
-  const beginner = new Set(g.players[0].can),
-    veteran = g.players[3].can;
-  assert.ok(veteran.length > beginner.size);
-  for (let round = 0; round < 40; round++) {
-    g.xp = g.need;
-    while (!g.choose) E.step(g, seats);
-    for (const k of g.players[0].choices) assert.ok(beginner.has(k) || k === E.POTION || k === E.BLESSING, "card " + k);
-    for (const p of g.players) while (p.choices.length) E.choose(g, p, 0);
-    if (g.lv > 20) break;
+test("in a room everybody draws from the whole list, whatever they have beaten", () => {
+  const seen = [new Set(), new Set(), new Set(), new Set()];
+  for (let i = 0; i < 150; i++) {
+    const { g } = room();
+    E.seed(1000 + i);
+    for (const p of g.players) {
+      E.drawChoices(g, p);
+      p.choices.forEach((k) => seen[p.s].add(k));
+      assert.deepEqual([p.reroll, p.ban, p.hold, p.again], [4, 2, 2, 1]);
+    }
   }
+  for (const s of seen) for (let k = 0; k < E.POTION; k++) assert.ok(s.has(k), "card " + k);
 });
 
 test("four heroes exchange battle, cards, ultimates, every boss and results within the size of a message", () => {
